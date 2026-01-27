@@ -73,55 +73,37 @@ export default function ProductPurchase() {
     setCheckoutError(null)
 
     try {
-      console.log("[v0] Checkout initiated", { bundleId: selectedBundle, quantity: bundle.quantity })
-
-      const response = await fetch("/api/shopify/checkout", {
+      const res = await fetch("/api/shopify/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ quantity: bundle.quantity }),
+        body: JSON.stringify({
+          variantId: "gid://shopify/ProductVariant/49803176272155",
+          quantity: bundle.quantity,
+        }),
       })
 
-      const data = await response.json()
+      const json = await res.json()
 
-      console.log("[v0] API response received", { status: response.status, success: data.success })
-
-      if (!response.ok || !data.success) {
-        console.error("[v0] Checkout failed", {
-          errorCode: data.error_code,
-          message: data.message,
-          requestId: data.request_id,
-        })
-
+      if (!json.success) {
         setCheckoutError({
-          error_code: data.error_code || "CHECKOUT_FAILED",
-          message: data.message || "Failed to create checkout",
-          request_id: data.request_id || "unknown",
-          details: data.details,
+          error_code: json.error_code || "CHECKOUT_FAILED",
+          message: json.message || "Failed to create checkout",
+          request_id: json.request_id || "unknown",
         })
-
         setIsLoading(false)
         return
       }
 
-      if (data.checkoutUrl) {
-        console.log("[v0] Redirecting to checkout", { urlPreview: data.checkoutUrl.substring(0, 50) })
-        window.location.href = data.checkoutUrl
-      } else {
-        throw new Error("No checkout URL received from API")
+      if (json.checkoutUrl) {
+        window.location.href = json.checkoutUrl
       }
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : "Unknown error"
-      console.error("[v0] Checkout exception", {
-        message: errorMessage,
-        stack: error instanceof Error ? error.stack : undefined,
-      })
-
       setCheckoutError({
         error_code: "CHECKOUT_FAILED",
-        message: errorMessage || "An unexpected error occurred. Please try again.",
+        message: errorMessage,
         request_id: "client_error",
       })
-
       setIsLoading(false)
     }
   }
