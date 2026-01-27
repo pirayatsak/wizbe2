@@ -1,6 +1,6 @@
 const domain = process.env.SHOPIFY_STORE_DOMAIN
 const token = process.env.SHOPIFY_STOREFRONT_PRIVATE_TOKEN
-const version = process.env.SHOPIFY_API_VERSION || "2026-01"
+const version = process.env.SHOPIFY_API_VERSION || "2025-10"
 
 export async function shopifyFetch<T>(
   query: string,
@@ -9,7 +9,11 @@ export async function shopifyFetch<T>(
   const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
 
   if (!domain || !token) {
-    console.error("SHOPIFY_CONFIG_ERROR", { requestId, hasDomain: !!domain, hasToken: !!token })
+    console.error("SHOPIFY_CONFIG_ERROR", {
+      requestId,
+      hasDomain: !!domain,
+      hasToken: !!token,
+    })
     throw new Error("Missing Shopify configuration (SHOPIFY_STORE_DOMAIN or SHOPIFY_STOREFRONT_PRIVATE_TOKEN)")
   }
 
@@ -17,7 +21,8 @@ export async function shopifyFetch<T>(
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "Shopify-Storefront-Private-Token": token,
+      // ✅ Doğru header (Storefront API)
+      "X-Shopify-Storefront-Access-Token": token,
     },
     body: JSON.stringify({ query, variables }),
     cache: "no-store",
@@ -30,9 +35,15 @@ export async function shopifyFetch<T>(
     throw new Error(`HTTP ${res.status} [${requestId}] ${text}`)
   }
 
-  const json = JSON.parse(text) as { data?: T; errors?: Array<{ message: string }> }
+  let json: { data?: T; errors?: Array<{ message: string }> }
+  try {
+    json = JSON.parse(text)
+  } catch {
+    console.error("SHOPIFY_PARSE_ERROR", { requestId, body: text })
+    throw new Error(`Invalid JSON response [${requestId}] ${text}`)
+  }
 
-  if (json.errors) {
+  if (json.errors?.length) {
     console.error("SHOPIFY_GRAPHQL_ERROR", { requestId, errors: json.errors })
     throw new Error(`GraphQL error [${requestId}]: ${json.errors[0]?.message}`)
   }
