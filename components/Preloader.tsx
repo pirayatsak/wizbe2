@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import Image from "next/image"
 
 export default function Preloader() {
   const [isVisible, setIsVisible] = useState(false)
@@ -51,7 +50,6 @@ export default function Preloader() {
       <div className="relative flex flex-col items-center gap-12">
         <div className="relative">
           <div className="relative w-40 h-40 flex items-center justify-center">
-            {/* Animated glow rings */}
             <div
               className="absolute inset-0 rounded-full opacity-20 blur-3xl animate-pulse"
               style={{
@@ -77,15 +75,13 @@ export default function Preloader() {
               />
             </div>
 
-            {/* Neon W Logo */}
-            <div className="relative z-10 w-24 h-24 animate-pulse" style={{ animationDuration: "2s" }}>
-              <Image
-                src="/images/w-logo-neon.png"
-                alt="Wizbe Logo"
-                fill
-                className="object-contain drop-shadow-2xl"
-                priority
-              />
+            <div className="relative z-10 w-24 h-24 flex items-center justify-center" style={{ animationDuration: "2s" }}>
+              <div className="text-4xl font-bold text-transparent bg-clip-text" 
+                style={{
+                  backgroundImage: "linear-gradient(90deg, #E0B4D4, #E89B8B, #D4A574, #E8C547)"
+                }}>
+                W
+              </div>
             </div>
           </div>
         </div>
@@ -108,7 +104,6 @@ export default function Preloader() {
             Focus In Seconds
           </p>
 
-          {/* Loading bar */}
           <div className="w-64 h-1.5 bg-gray-300/30 rounded-full overflow-hidden mx-auto mt-6">
             <div
               className="h-full rounded-full"

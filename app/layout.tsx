@@ -2,6 +2,7 @@ import type React from "react"
 import type { Metadata, Viewport } from "next"
 import { Poppins } from "next/font/google"
 import { Analytics } from "@vercel/analytics/next"
+import { ThemeProvider } from "@/components/theme-provider"
 import MobileNavigation from "@/components/MobileNavigation"
 import ScrollToTop from "@/components/ScrollToTop"
 import "./globals.css"
@@ -232,9 +233,11 @@ export default function RootLayout({
         <link rel="dns-prefetch" href="https://www.google-analytics.com" />
       </head>
       <body className="antialiased">
-        <ScrollToTop />
-        {children}
-        <MobileNavigation />
+        <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
+          <ScrollToTop />
+          {children}
+          <MobileNavigation />
+        </ThemeProvider>
         <Analytics />
       </body>
     </html>
