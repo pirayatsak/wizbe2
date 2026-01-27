@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server"
 import { shopifyFetch } from "@/lib/shopify"
 
+const DEFAULT_VARIANT_ID = "gid://shopify/ProductVariant/45479803650201"
+
 const CART_CREATE = `
   mutation cartCreate($lines: [CartLineInput!]!) {
     cartCreate(input: { lines: $lines }) {
@@ -24,16 +26,18 @@ export async function POST(req: Request) {
   try {
     const body = await req.json().catch(() => null)
 
-    const variantId = body?.variantId
+    const variantIdRaw = body?.variantId
     const quantity = body?.quantity ?? 1
 
-    if (!isValidVariantGid(variantId) || typeof quantity !== "number" || quantity < 1) {
+    // ✅ variantId gelmezse default kullan
+    const variantId = isValidVariantGid(variantIdRaw) ? variantIdRaw : DEFAULT_VARIANT_ID
+
+    if (typeof quantity !== "number" || quantity < 1) {
       return NextResponse.json(
         {
           success: false,
           error_code: "INVALID_REQUEST",
-          message:
-            "Invalid variantId/quantity. variantId must be like gid://shopify/ProductVariant/...",
+          message: "Invalid quantity. quantity must be a number >= 1",
         },
         { status: 400 },
       )
