@@ -1,3 +1,11 @@
+console.log("ENV_CHECK", {
+  domain: process.env.SHOPIFY_STORE_DOMAIN,
+  hasDomain: !!process.env.SHOPIFY_STORE_DOMAIN,
+  hasToken: !!process.env.SHOPIFY_STOREFRONT_PRIVATE_TOKEN,
+  version: process.env.SHOPIFY_API_VERSION,
+})
+
+
 import { NextResponse } from "next/server"
 import { shopifyFetch } from "@/lib/shopify"
 
