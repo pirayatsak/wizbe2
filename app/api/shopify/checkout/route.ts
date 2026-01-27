@@ -16,16 +16,24 @@ const CART_CREATE = `
   }
 `
 
+function isValidVariantGid(value: unknown) {
+  return typeof value === "string" && value.startsWith("gid://shopify/ProductVariant/")
+}
+
 export async function POST(req: Request) {
   try {
-    const { variantId, quantity = 1 } = await req.json()
+    const body = await req.json().catch(() => null)
 
-    if (!variantId || typeof quantity !== "number" || quantity < 1) {
+    const variantId = body?.variantId
+    const quantity = body?.quantity ?? 1
+
+    if (!isValidVariantGid(variantId) || typeof quantity !== "number" || quantity < 1) {
       return NextResponse.json(
         {
           success: false,
           error_code: "INVALID_REQUEST",
-          message: "Missing or invalid variantId/quantity",
+          message:
+            "Invalid variantId/quantity. variantId must be like gid://shopify/ProductVariant/...",
         },
         { status: 400 },
       )
@@ -33,28 +41,42 @@ export async function POST(req: Request) {
 
     const { data, requestId } = await shopifyFetch<{
       cartCreate: {
-        cart: { checkoutUrl: string } | null
-        userErrors: Array<{ field: string; message: string }>
+        cart: { id: string; checkoutUrl: string | null } | null
+        userErrors: Array<{ field: string[] | null; message: string }>
       }
     }>(CART_CREATE, {
       lines: [{ merchandiseId: variantId, quantity }],
     })
 
-    if (data.cartCreate.userErrors.length > 0) {
+    const userError = data.cartCreate.userErrors?.[0]
+    if (userError) {
       return NextResponse.json(
         {
           success: false,
           error_code: "CART_ERROR",
-          message: data.cartCreate.userErrors[0].message,
+          message: userError.message,
           request_id: requestId,
         },
         { status: 400 },
       )
     }
 
+    const checkoutUrl = data.cartCreate.cart?.checkoutUrl
+    if (!checkoutUrl) {
+      return NextResponse.json(
+        {
+          success: false,
+          error_code: "MISSING_CHECKOUT_URL",
+          message: "Cart created but checkoutUrl is missing.",
+          request_id: requestId,
+        },
+        { status: 502 },
+      )
+    }
+
     return NextResponse.json({
       success: true,
-      checkoutUrl: data.cartCreate.cart?.checkoutUrl,
+      checkoutUrl,
       request_id: requestId,
     })
   } catch (error: unknown) {
