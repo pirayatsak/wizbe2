@@ -3,6 +3,7 @@
 import { useState } from "react"
 import Image from "next/image"
 import { Button } from "@/components/ui/button"
+import CheckoutErrorModal from "@/components/CheckoutErrorModal"
 import { Check, ChevronLeft, ChevronRight, Leaf, Award, Zap } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -57,14 +58,23 @@ export default function ProductPurchase() {
   const [selectedImage, setSelectedImage] = useState(0)
   const [selectedBundle, setSelectedBundle] = useState("double")
   const [isLoading, setIsLoading] = useState(false)
+  const [checkoutError, setCheckoutError] = useState<{
+    error_code: string
+    message: string
+    request_id: string
+    details?: string
+  } | null>(null)
 
   const handleCheckout = async () => {
     const bundle = BUNDLES.find((b) => b.id === selectedBundle)
     if (!bundle) return
 
     setIsLoading(true)
+    setCheckoutError(null)
 
     try {
+      console.log("[v0] Checkout initiated", { bundleId: selectedBundle, quantity: bundle.quantity })
+
       const response = await fetch("/api/shopify/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -73,19 +83,46 @@ export default function ProductPurchase() {
 
       const data = await response.json()
 
-      if (!response.ok) {
-        throw new Error(data.error || "Checkout failed")
+      console.log("[v0] API response received", { status: response.status, success: data.success })
+
+      if (!response.ok || !data.success) {
+        console.error("[v0] Checkout failed", {
+          errorCode: data.error_code,
+          message: data.message,
+          requestId: data.request_id,
+        })
+
+        setCheckoutError({
+          error_code: data.error_code || "CHECKOUT_FAILED",
+          message: data.message || "Failed to create checkout",
+          request_id: data.request_id || "unknown",
+          details: data.details,
+        })
+
+        setIsLoading(false)
+        return
       }
 
       if (data.checkoutUrl) {
+        console.log("[v0] Redirecting to checkout", { urlPreview: data.checkoutUrl.substring(0, 50) })
         window.location.href = data.checkoutUrl
       } else {
-        throw new Error("No checkout URL received")
+        throw new Error("No checkout URL received from API")
       }
     } catch (error) {
-      console.error("[v0] Checkout error:", error)
+      const errorMessage = error instanceof Error ? error.message : "Unknown error"
+      console.error("[v0] Checkout exception", {
+        message: errorMessage,
+        stack: error instanceof Error ? error.stack : undefined,
+      })
+
+      setCheckoutError({
+        error_code: "CHECKOUT_FAILED",
+        message: errorMessage || "An unexpected error occurred. Please try again.",
+        request_id: "client_error",
+      })
+
       setIsLoading(false)
-      alert("Unable to process checkout. Please try again.")
     }
   }
 
@@ -298,6 +335,7 @@ export default function ProductPurchase() {
           </div>
         </div>
       </div>
+      <CheckoutErrorModal error={checkoutError} onClose={() => setCheckoutError(null)} />
     </main>
   )
 }
