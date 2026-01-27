@@ -21,8 +21,8 @@ export async function shopifyFetch<T>(
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      // ✅ Doğru header (Storefront API)
-      "X-Shopify-Storefront-Access-Token": token,
+      // ✅ Headless Storefront PRIVATE token için doğru header
+      "Shopify-Storefront-Private-Token": token,
     },
     body: JSON.stringify({ query, variables }),
     cache: "no-store",
