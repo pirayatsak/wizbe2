@@ -1,0 +1,10 @@
+# Lock files
+pnpm-lock.yaml
+yarn.lock
+package-lock.json
+bun.lockb
+
+# Cache
+.next/
+node_modules/
+.turbo/
