@@ -1,82 +1,36 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { createCheckout } from "@/lib/shopify"
-
-// Generate unique request ID for tracking
-function generateRequestId(): string {
-  return `req_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
-}
-
-// Log with structured format
-function logRequest(requestId: string, message: string, data?: unknown) {
-  const timestamp = new Date().toISOString()
-  console.log(`[${timestamp}] [${requestId}] ${message}`, data || "")
-}
-
-function logError(requestId: string, message: string, error?: unknown) {
-  const timestamp = new Date().toISOString()
-  console.error(`[${timestamp}] [${requestId}] ERROR: ${message}`, error || "")
-}
+import { createCheckout, generateRequestId } from "@/lib/shopify"
 
 export async function POST(request: NextRequest) {
   const requestId = generateRequestId()
+  const timestamp = new Date().toISOString()
 
   try {
-    logRequest(requestId, "Checkout request received")
+    console.log(`[${timestamp}] [${requestId}] POST /api/shopify/checkout`)
 
-    // Check environment variables (without exposing values)
-    const hasStoreDomain = !!process.env.NEXT_PUBLIC_SHOPIFY_STORE_DOMAIN
-    const hasToken = !!process.env.SHOPIFY_STOREFRONT_ACCESS_TOKEN
-
-    logRequest(requestId, "Environment check", {
-      hasStoreDomain,
-      hasToken,
-    })
-
-    if (!hasStoreDomain || !hasToken) {
-      const missingVars = []
-      if (!hasStoreDomain) missingVars.push("NEXT_PUBLIC_SHOPIFY_STORE_DOMAIN")
-      if (!hasToken) missingVars.push("SHOPIFY_STOREFRONT_ACCESS_TOKEN")
-
-      logError(requestId, "Missing environment variables", missingVars)
-
-      return NextResponse.json(
-        {
-          success: false,
-          error_code: "MISSING_ENV_VARS",
-          message: `Missing Shopify configuration: ${missingVars.join(", ")}`,
-          request_id: requestId,
-        },
-        { status: 500 },
-      )
-    }
-
-    // Parse request body
+    // Parse and validate request
     let body: unknown
     try {
       body = await request.json()
-      logRequest(requestId, "Request body parsed", body)
-    } catch (parseError) {
-      logError(requestId, "Failed to parse JSON body", parseError)
+    } catch {
+      console.error(`[${timestamp}] [${requestId}] Invalid JSON in request body`)
       return NextResponse.json(
         {
           success: false,
-          error_code: "INVALID_JSON",
-          message: "Request body is not valid JSON",
+          error_code: "INVALID_REQUEST",
+          message: "Invalid JSON in request body",
           request_id: requestId,
         },
         { status: 400 },
       )
     }
 
-    // Validate quantity
     const typedBody = body as Record<string, unknown>
     const quantity = typedBody.quantity
 
-    logRequest(requestId, "Validating quantity", { quantity, type: typeof quantity })
-
+    // Validate quantity
     if (typeof quantity !== "number" || quantity < 1) {
-      logError(requestId, "Invalid quantity", { received: quantity, expected: "positive number" })
-
+      console.error(`[${timestamp}] [${requestId}] Invalid quantity:`, quantity)
       return NextResponse.json(
         {
           success: false,
@@ -88,14 +42,15 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    logRequest(requestId, "Quantity validation passed", { quantity })
+    console.log(`[${timestamp}] [${requestId}] Creating checkout with quantity:`, quantity)
 
-    // Create checkout
-    logRequest(requestId, "Calling createCheckout", { quantity })
+    // Call Shopify
+    const checkoutUrl = await createCheckout({
+      quantity,
+      requestId,
+    })
 
-    const checkoutUrl = await createCheckout(quantity, requestId)
-
-    logRequest(requestId, "Checkout created successfully", { checkoutUrl: checkoutUrl.substring(0, 50) + "..." })
+    console.log(`[${timestamp}] [${requestId}] Checkout created successfully`)
 
     return NextResponse.json(
       {
@@ -109,21 +64,25 @@ export async function POST(request: NextRequest) {
     const errorMessage = error instanceof Error ? error.message : "Unknown error"
     const errorStack = error instanceof Error ? error.stack : ""
 
-    logError(requestId, "Checkout creation failed", {
+    console.error(`[${timestamp}] [${requestId}] Checkout failed:`, {
       message: errorMessage,
-      stack: errorStack,
+      stack: errorStack.substring(0, 500),
     })
 
-    // Determine error code based on message
+    // Determine error code
     let errorCode = "CHECKOUT_FAILED"
     if (errorMessage.includes("HTTP")) {
       errorCode = "SHOPIFY_API_ERROR"
-    } else if (errorMessage.includes("fetch")) {
+    } else if (errorMessage.includes("Unauthorized") || errorMessage.includes("401")) {
+      errorCode = "AUTH_ERROR"
+    } else if (errorMessage.includes("network") || errorMessage.includes("fetch")) {
       errorCode = "NETWORK_ERROR"
     } else if (errorMessage.includes("timeout")) {
       errorCode = "REQUEST_TIMEOUT"
-    } else if (errorMessage.includes("Unauthorized")) {
-      errorCode = "AUTH_ERROR"
+    } else if (errorMessage.includes("Cart error")) {
+      errorCode = "CART_ERROR"
+    } else if (errorMessage.includes("Shopify error")) {
+      errorCode = "SHOPIFY_ERROR"
     }
 
     return NextResponse.json(
@@ -132,8 +91,6 @@ export async function POST(request: NextRequest) {
         error_code: errorCode,
         message: errorMessage,
         request_id: requestId,
-        // In development, include more details
-        ...(process.env.NODE_ENV === "development" && { details: errorStack }),
       },
       { status: 500 },
     )
